@@ -42,10 +42,12 @@ export function listRows(key: string): EntryRow[] {
 
 export function saveRows(key: string, rows: EntryRow[]): void {
   const next = { ...allRows(), [key]: rows }
-  cache = next
+  // 先写持久化、成功后再更新内存缓存：存储抛错时内存状态保持与磁盘一致，
+  // 避免「页面里显示已确认、刷新后又回退」的假成功。
   if (typeof window !== 'undefined' && window.localStorage) {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   }
+  cache = next
 }
 
 export function resetRows(key: string): EntryRow[] {

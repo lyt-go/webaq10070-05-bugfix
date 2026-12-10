@@ -2,6 +2,13 @@ import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import {
+  beginAction,
+  buildDuplicateResult,
+  completeAction,
+  failAction,
+  findConfirmedAction,
+} from '@/data/recovery-ledger'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -59,6 +66,16 @@ export function runAction(key: string, id: number, action: string): ActionResult
   if (index < 0) {
     return { ok: false, message: `没有找到编号为 ${id} 的${meta.entity}` }
   }
+  // 刷新 / 后退 / 前进后页面可能还是旧状态：先辨认磁盘上的真实状态，
+  // 已经处于目标状态就明确回执，绝不静默再执行一次确认。
+  if (rows[index].status === target) {
+    return { ok: false, message: `${meta.entity}当前已是「${target}」状态，无需重复操作` }
+  }
+  // 确认类动作以台账为准做幂等：同一记录的同一确认成功过一次，之后再次触发一律拦截。
+  if (target === '已确认') {
+    const duplicate = findConfirmedAction(key, id, action)
+    if (duplicate) return buildDuplicateResult(duplicate)
+  }
   const hold = meta.hold
   if (hold && action === hold.action) {
     const link = rows[index][hold.match_field]
@@ -75,7 +92,19 @@ export function runAction(key: string, id: number, action: string): ActionResult
   }
   const next = [...rows]
   next[index] = updated
-  saveRows(key, next)
+  // 先写 pending 台账再落盘：崩溃 / 标签页被杀后，恢复逻辑能辨认这次操作是否已经写进存储。
+  const token = beginAction(key, id, action)
+  try {
+    saveRows(key, next)
+  } catch (error) {
+    failAction(token)
+    return { ok: false, message: `状态落盘失败，本次${action}未生效：${error instanceof Error ? error.message : '存储不可用'}` }
+  }
+  if (target === '已确认') {
+    completeAction(token, `${meta.entity}已${action}，当前状态「${target}」`)
+  } else {
+    failAction(token)
+  }
   return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
 }
 

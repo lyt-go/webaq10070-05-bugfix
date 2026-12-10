@@ -30,6 +30,9 @@ classes/
 *.war
 *.local
 
+# ===== 发布目录（releases/current 由 publish 脚本生成） =====
+frontend/releases/
+
 # ===== 包管理器 / 构建缓存 =====
 .npm/
 .cache/

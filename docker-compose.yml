@@ -2,4 +2,8 @@ services:
   frontend:
     build: ./frontend
     ports:
+      # 容器内由 scripts/serve-release.mjs 托管 releases/current 当前发布
       - "5173:5173"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 5173

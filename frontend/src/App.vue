@@ -9,7 +9,7 @@
       </nav>
       <footer class="side-footer">
         <span>安全对抗过滤与构建逆向</span>
-        <small>build-trace-desk v1.0</small>
+        <small>build-trace-desk v{{ appVersion }}</small>
       </footer>
     </aside>
     <main class="app-main">
@@ -17,16 +17,47 @@
         <span class="head-desc">登记构建产物溯源，核对编译版本中的依赖列表与签名摘要。</span>
         <span class="head-badge">{{ securityBadge }}</span>
       </header>
+      <div v-if="recoveryNotices.length" class="recovery-banner" role="status" data-testid="recovery-banner">
+        <p v-for="(notice, index) in recoveryNotices" :key="index" :class="['recovery-item', notice.kind]">
+          {{ notice.text }}
+        </p>
+        <button class="recovery-close" type="button" data-testid="recovery-dismiss" @click="dismissNotices">知道了</button>
+      </div>
       <RouterView :key="$route.path" />
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { generateCrossModuleReport, type CrossModuleReport } from '@/api/local-service'
+import {
+  clearRecoveryNotices,
+  subscribeRecoveryNotices,
+  type RecoveryNotice,
+} from '@/data/recovery-ledger'
 
 const crossReport = ref<CrossModuleReport | null>(null)
+const recoveryNotices = ref<RecoveryNotice[]>([])
+let unsubscribe: (() => void) | null = null
+
+onMounted(() => {
+  crossReport.value = generateCrossModuleReport()
+  unsubscribe = subscribeRecoveryNotices((notices) => {
+    recoveryNotices.value = notices
+  })
+})
+
+onUnmounted(() => {
+  unsubscribe?.()
+})
+
+function dismissNotices() {
+  clearRecoveryNotices()
+  recoveryNotices.value = []
+}
+
+const appVersion = __APP_VERSION__
 
 const securityBadge = computed(() => {
   if (!crossReport.value) return '加载中...'
@@ -35,10 +66,6 @@ const securityBadge = computed(() => {
   if (health === '严重异常') return '安全状态：告警'
   if (health === '需关注') return '安全状态：需关注'
   return '安全状态：一般'
-})
-
-onMounted(() => {
-  crossReport.value = generateCrossModuleReport()
 })
 
 // 导航菜单分组
@@ -115,5 +142,36 @@ const navItems = navGroups.flatMap(group => group.children)
   border-radius: 999px;
   font-size: 12px;
   font-weight: 500;
+}
+.recovery-banner {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border: 1px solid #c8d8cc;
+  border-left: 4px solid #2f6b46;
+  border-radius: 8px;
+  background: #eef5f0;
+  color: #24402f;
+}
+.recovery-item {
+  margin: 4px 0;
+  font-size: 13px;
+}
+.recovery-item.unfinished {
+  border-left-color: #b06b22;
+  color: #7a4a17;
+}
+.recovery-close {
+  margin-top: 6px;
+  padding: 4px 14px;
+  border: 1px solid #2f6b46;
+  border-radius: 6px;
+  background: transparent;
+  color: #2f6b46;
+  cursor: pointer;
+  font-size: 12px;
+}
+.recovery-close:hover {
+  background: #2f6b46;
+  color: #fff;
 }
 </style>

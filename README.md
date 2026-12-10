@@ -38,6 +38,28 @@ cd frontend
 npm run build
 ```
 
+### 发布与旧书签恢复
+
+生产发布不走 `dist/` 直挂，而是用版本化目录 + 原子切换，避免新旧发布混装：
+
+```bash
+cd frontend
+npm run publish:release   # 构建到 releases/<时间戳版本>/ 并原子切换 releases/current，默认保留最近 3 个发布
+npm run serve:release     # 零依赖静态服务器托管 releases/current，支持 SPA 深链回退
+```
+
+- 入口脚本使用固定文件名 `app.js` / `desk.js`（不再带内容哈希），CSS 等资产仍带哈希长缓存；
+  切换发布后，旧书签页面引用的旧哈希脚本会 404，而从原地址刷新一次即可拿到当前版本的固定入口。
+- 每个 HTML 入口内联了启动恢复守卫（`scripts/boot-recovery.js`）：检测到本页脚本/样式加载失败时
+  只自动从原地址刷新一次（`sessionStorage` 记账），仍失败则展示手动「重新加载」面板，不会刷新死循环；
+  健康页面不产生任何额外请求。
+- `releases/current` 用符号链接原子切换，旧发布目录按 `--keep` 数量整体下架，普通构建产物与依赖清单
+  不会被恢复逻辑拖进重复请求。
+- 确认类动作有幂等台账（`build-trace-desk:action-ledger`）：刷新、后退、前进后再次点击同一确认时，
+  已落盘的操作会被明确拦截并提示，不会静默再确认一次；启动与 bfcache 恢复时自动对账，
+  区分「已落盘」与「未完成」并在页面顶部提示。
+- `npm run test:recovery` 覆盖构建产物、启动守卫、幂等台账、静态服务器四组自测。
+
 ## 业务模块
 
 | 模块 | 目录 | 业务对象 | 主要字段 |
